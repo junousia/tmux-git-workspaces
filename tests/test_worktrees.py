@@ -26,6 +26,7 @@ class WorktreeTest(unittest.TestCase):
         self.binary = shutil.which("tmux")
         self.env = {**os.environ, **GIT_ENV}
         self.env.pop("TMUX", None)
+        self.env["XDG_STATE_HOME"] = str(self.dir / "state")
         bindir = self.dir / "bin"
         bindir.mkdir()
         wrapper = bindir / "tmux"

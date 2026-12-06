@@ -11,7 +11,8 @@
 # row is where you are, the second where you were. A workspace row points at the
 # window you last used there.
 dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-[[ $1 == --tree ]] && exec "$dir/list-tree.sh"
+[[ $1 == --tree ]] && exec "$dir/list-tree.sh" "${WORKSPACES_SESSION:-}"
+source "$dir/session.sh" "${WORKSPACES_SESSION:-}"
 
 order=$(tmux show-option -gqv @workspaces-order); order=${order:-mru}
 dim=$'\e[2m'; bold=$'\e[1m'; reset=$'\e[0m'
@@ -29,7 +30,7 @@ name_of() { local b=${1##*/}; echo "${b%.git}"; }
 # Fields are unit-separated so empty ones survive read. seen is 0 for windows
 # never visited.
 US=$'\x1f'
-fmt="#{window_id}${US}#{window_active}${US}#{window_index}${US}#{?#{@workspaces-seen},#{@workspaces-seen},0}${US}#{window_name}${US}#{@worktree}${US}#{@workspace-label}${US}#{@workspace}"
+fmt="#{window_id}${US}#{window_active}${US}#{window_index}${US}#{?#{$seen_option},#{$seen_option},0}${US}#{window_name}${US}#{@worktree}${US}#{@workspace-label}${US}#{@workspace}"
 
 if [[ $1 == --windows ]]; then
   root=$2; rows=(); declare -A wt_order wt_first; wts=(); label=
@@ -38,7 +39,7 @@ if [[ $1 == --windows ]]; then
     label=${lbl:-$(name_of "$root")}; wt=${wt:-$root}
     if [[ -z ${wt_first[$wt]+x} ]]; then wts+=("$wt"); wt_first+=(["$wt"]="$id"); fi
     rows+=("$wt"$'\t'"$id"$'\t'"$active"$'\t'"$idx"$'\t'"$name")
-  done < <(tmux list-windows -F "$fmt")
+  done < <(tmux list-windows "${session_target[@]}" -F "$fmt")
   first_id=$(cut -f2 <<<"${rows[0]}")
   printf '%s\t%s%s%s  %s%s%s\t%s\t\n' "$first_id" "$bold$yellow" "$label" "$reset" "$dim" "$(short_of "$root")" "$reset" "$root"
   for wt in "${wts[@]}"; do
@@ -67,6 +68,7 @@ fi
 declare -A count names best bestseen cur lab bestwt wtset wtcount
 roots=()
 while IFS=$US read -r id active idx seen name wt lbl ws; do
+  ws=${ws:-"(no repo)"}
   if [[ -z ${count[$ws]+x} ]]; then
     roots+=("$ws"); count+=(["$ws"]=0); names+=(["$ws"]=''); best+=(["$ws"]="$id"); bestseen+=(["$ws"]=-1)
     cur+=(["$ws"]=0); lab+=(["$ws"]="${lbl:-$(name_of "$ws")}"); bestwt+=(["$ws"]="$wt"); wtcount+=(["$ws"]=0)
@@ -77,7 +79,7 @@ while IFS=$US read -r id active idx seen name wt lbl ws; do
   # most recently used window; ties (never visited) go to the lowest index
   if (( seen > bestseen[$ws] )); then best[$ws]=$id; bestseen[$ws]=$seen; bestwt[$ws]=$wt; fi
   [[ $active == 1 ]] && cur[$ws]=1
-done < <(tmux list-windows -F "$fmt")
+done < <(tmux list-windows "${session_target[@]}" -F "$fmt")
 
 sorted=()
 if [[ $order == created ]]; then

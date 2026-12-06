@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Cache tab positions for every workspace. Selection never changes this layout;
 # tmux reads the active window directly while drawing the bar.
-sess=(); [[ -n $1 ]] && sess=(-t "$1")
-filter=$(tmux show-option -gqv @workspaces-filter)
+source "$(dirname "${BASH_SOURCE[0]}")/session.sh" "${1:-}"
+sess=("${session_target[@]}")
+filter=$(tmux show-option -Aqv "${sess[@]}" @workspaces-filter)
+group=$(tmux show-option -qv "${sess[@]}" @workspaces-group-windows)
 # @workspaces-scope: repo (default; a repo's worktrees share a run of tabs) or worktree
 scope=@workspace; [[ $(tmux show-option -gqv @workspaces-scope) == worktree ]] && scope=@worktree
 ids=(); old=(); wss=()
@@ -16,7 +18,11 @@ declare -A groups
 keys=()
 for i in "${!ids[@]}"; do
   key=all
-  [[ $filter == off ]] || key="ws:${wss[$i]}"
+  if [[ -n $group ]]; then
+    [[ $group == *"|${ids[$i]}|"* ]] || key="ws:${wss[$i]}"
+  elif [[ $filter != off ]]; then
+    key="ws:${wss[$i]}"
+  fi
   [[ -n ${groups[$key]+x} ]] || { keys+=("$key"); groups+=(["$key"]=''); }
   groups+=(["$key"]="${groups[$key]}$i ")
 done

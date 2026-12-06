@@ -25,6 +25,7 @@ class WorkspaceScriptsTest(unittest.TestCase):
         self.bash = shutil.which("bash")
         self.env = os.environ.copy()
         self.env.pop("TMUX", None)
+        self.env["XDG_STATE_HOME"] = str(self.root / "state")
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
         wrapper = bin_dir / "tmux"
@@ -158,6 +159,58 @@ class WorkspaceScriptsTest(unittest.TestCase):
         self.script("sync.sh")
         self.script("step.sh", "prev-ws")
         self.assertEqual(self.active_window(), self.a2)
+
+    def test_workspace_history_restores_the_original_split(self):
+        self.script("../tmux-git-workspaces.tmux")
+        self.tmux("select-window", "-t", self.a1)
+        pane = self.tmux("split-window", "-P", "-F", "#{pane_id}", "-t", self.a1,
+                         "-c", str(self.repo_a), "/bin/sh")
+        for window in (self.b, self.no_repo):
+            self.tmux("select-window", "-t", window)
+        session = self.tmux("display-message", "-p", "#{session_id}")
+        for window in (self.b, self.a1):
+            current = self.tmux("display-message", "-p", "#{pane_id}")
+            self.script("back.sh", session, current)
+            self.assertEqual(self.active_window(), window)
+        self.assertEqual(self.tmux("display-message", "-p", "#{pane_id}"), pane)
+
+    def test_anchor_and_named_workspace(self):
+        notes = self.root / "notes"
+        nested = notes / "nested"
+        nested.mkdir(parents=True)
+        (notes / ".tmux-workspace").write_text("Notes\n")
+        session = self.tmux("display-message", "-p", "#{session_id}")
+        self.script("anchor.sh", session, self.a1)
+        self.tmux("split-window", "-t", self.a1, "-c", str(nested), "/bin/sh")
+        self.script("sync.sh", session)
+        self.assertEqual(self.window_option(self.a1, "@workspace"), str(self.repo_a))
+        self.script("anchor.sh", session, self.a1)
+        self.assertEqual(self.window_option(self.a1, "@workspace"), str(notes))
+        self.assertEqual(self.window_option(self.a1, "@workspace-label"), "Notes")
+
+    def test_group_and_filter_are_session_local(self):
+        self.tmux("new-session", "-ds", "other", "-c", str(self.repo_b), "/bin/sh")
+        self.script("../tmux-git-workspaces.tmux")
+        self.tmux("set-option", "-t", "test", "@workspaces-group",
+                  f"{self.repo_a}\n{self.repo_b}")
+        self.script("sync.sh", "test", "--layout")
+        members = self.tmux("show-option", "-qv", "-t", "test", "@workspaces-group-windows")
+        self.assertIn(f"|{self.b}|", members)
+        self.assertNotIn(f"|{self.no_repo}|", members)
+        visible = self.tmux("display-message", "-p", "-t", f"test:{self.b}",
+                            "#{E:window-status-format}")
+        self.assertTrue(visible)
+        hidden = self.tmux("display-message", "-p", "-t", f"test:{self.no_repo}",
+                           "#{E:window-status-format}")
+        self.assertFalse(hidden)
+        self.assertEqual(self.tmux("show-option", "-qv", "-t", "other",
+                                   "@workspaces-group-windows"), "")
+        self.script("toggle.sh", "other")
+        self.assertEqual(self.tmux("show-option", "-qv", "-t", "other", "@workspaces-filter"), "off")
+        self.assertEqual(self.tmux("show-option", "-qv", "-t", "test", "@workspaces-filter"), "")
+        self.tmux("select-window", "-t", f"test:{self.a1}")
+        self.script("step.sh", "next-local", "test")
+        self.assertEqual(self.tmux("display-message", "-p", "-t", "test", "#{window_id}"), self.b)
 
 
 if __name__ == "__main__":

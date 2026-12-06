@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Toggle the status bar workspace filter.
-if [[ $(tmux show-option -gqv @workspaces-filter) == off ]]; then
-  tmux set-option -g @workspaces-filter on
-  "$(dirname "${BASH_SOURCE[0]}")/sync.sh" "" --layout
+# Toggle the workspace filter for the invoking session.
+dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$dir/session.sh" "${1:-}"
+if [[ -n $(tmux show-option -qv "${session_target[@]}" @workspaces-group) ]]; then
+  tmux set-option -qu "${session_target[@]}" @workspaces-group
+elif [[ $(tmux show-option -Aqv "${session_target[@]}" @workspaces-filter) == off ]]; then
+  tmux set-option "${session_target[@]}" @workspaces-filter on
 else
-  tmux set-option -g @workspaces-filter off
-  "$(dirname "${BASH_SOURCE[0]}")/sync.sh" "" --layout
+  tmux set-option "${session_target[@]}" @workspaces-filter off
 fi
+"$dir/sync.sh" "$session" --layout

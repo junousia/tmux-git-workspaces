@@ -2,10 +2,10 @@
 
 Group your tmux windows by git repository.
 
-- A keyboard-driven **workspace picker** (`prefix + w`): one row per git repo, most recently used first, filterable (window names match too), with a preview of the repo (branch, changes, recent commits, what each window is running).
+- A keyboard-driven **workspace picker** (`prefix + w`): recent and pinned repos, direct search for windows and splits, and a Git preview for each checkout.
 - The **status bar window list is filtered** to the current workspace, so you only see the windows of the repo you're working in.
 
-Windows outside any git repo are grouped together under a single `(no repo)` workspace.
+Windows outside Git or a named workspace are grouped under `(no repo)`.
 
 ## Worktrees
 
@@ -21,7 +21,7 @@ A workspace is a git **repository**, not a checkout: the main checkout and all o
 
 - tmux 3.3+ (popup borders)
 - [fzf](https://github.com/junegunn/fzf) and git
-- bash
+- Bash and Python 3.8+
 
 ## Install
 
@@ -39,14 +39,29 @@ Then press `prefix + I` to install.
 
 | Key | Action |
 | --- | --- |
-| `prefix + w` | Open the workspace picker. Type to filter by repo or window name, `enter` to jump to the window you last used there, `tab` to list that workspace's windows, `shift-tab` to go back. |
-| `prefix + Tab` | Jump back to the previous workspace (landing on its last window). Press again to return, like alt-tab. |
-| `prefix + F` | Toggle the status bar filter (show all windows / only the current workspace). |
+| `prefix + w` | Open the workspace picker. Enter resumes the last-used window or opens a recently closed checkout. |
+| `prefix + Tab` | Toggle between the current and previous workspaces. |
+| `prefix + B` | Walk back through workspace visits and return to the last pane you used on each visit. |
+| `prefix + Alt-w` | Anchor or unanchor the active window. An anchored window stays in its checkout while you move between splits. |
+| `prefix + F` | Exit a workspace group or toggle the status filter. |
 
+Type a repo name to resume it. Add a window name, branch, or pane command to
+find a specific destination. The preview shows the branches and changed-file
+counts of available worktrees and the highlighted checkout's recent commits.
 
-The first row of the picker is where you are and the second is where you were, so `prefix + w`, `down`, `enter` also goes back. Switching windows any other way also switches the status bar to the workspace you land in.
+| In the picker | Action |
+| --- | --- |
+| `Tab` / `Shift-Tab` | Show the workspace's checkouts, windows, and splits. Return to the previous query and selected row. |
+| `Ctrl-n` | Open a fresh shell in the selected checkout. |
+| `Ctrl-p` | Pin or unpin the selected checkout. |
+| `Ctrl-g` | Add or remove the highlighted repo from the status bar group. The first use starts the group with your current and selected repos. |
+| `Ctrl-/` | Toggle the preview. Narrow terminals start with the preview hidden. |
 
-Recency comes from a counter that ticks on every window change (`session-window-changed`, plain tmux commands, no process started). `@workspaces-order 'created'` orders the picker by when each repo's first window was opened instead, and `@workspaces-view 'tree'` brings back the old view with every window listed.
+The default picker puts your current workspace first, then pinned workspaces
+and other repos by recency. The last 50 known checkouts and all pins persist in
+`${XDG_STATE_HOME:-$HOME/.local/state}/tmux-workspaces/checkouts.json`. To name a
+non-Git workspace, put a `.tmux-workspace` file in its root. The first line
+becomes the label. An empty marker uses the directory name.
 
 ## Stepping through windows
 
@@ -59,6 +74,10 @@ set -g @workspaces-next-ws-key 'S-Down'   # jump to the next workspace (repo)
 set -g @workspaces-prev-ws-key 'S-Up'     # ... and the previous one
 ```
 
+To step through the windows visible in the status bar, set
+`@workspaces-next-local-key` and `@workspaces-prev-local-key`. Use a key name
+for a prefix binding or `root:` before it for a direct binding.
+
 ## Options
 
 ```tmux
@@ -67,6 +86,8 @@ set -g @workspaces-last-key 'Tab'   # key for the previous workspace (same rules
 set -g @workspaces-order 'mru'      # picker order: mru (default) | created
 set -g @workspaces-view 'collapsed' # picker view: collapsed (default) | tree
 set -g @workspaces-scope 'repo'     # status bar filter: repo (default; worktrees together) | worktree
+set -g @workspaces-back-key 'B'     # walk back through workspace visits
+set -g @workspaces-anchor-key 'M-w' # anchor or unanchor the current window
 set -g @workspaces-toggle-key 'F'   # key to toggle the status bar filter
 set -g @workspaces-filter 'off'     # start with the filter disabled
 ```
@@ -92,14 +113,14 @@ bind % split-window -h -c "#{pane_current_path}"
 
 ## Limitations
 
-- Built for a single tmux session; the active workspace is stored globally.
+- Navigation, recent-window order, and status filtering are scoped to each tmux session. Windows linked into several sessions share their workspace tags and theme tab-position metadata.
 - The built-in `next-window` / `previous-window` still cycle through hidden windows; use the stepping keys above for tree order.
 
 ## Development checks
 
 Run `python3 -m unittest discover -s tests -v` to check workspace tagging,
 layout/filter updates, picker grouping, and navigation. The checks require tmux,
-git, and Bash and use a temporary tmux server without touching existing sessions.
+git, Bash, and Python 3 and use a temporary tmux server without touching existing sessions.
 
 For a local switch benchmark, run `python3 -B tests/bench_switch.py` with a
 sibling `tmux-axolotl` checkout. It compares v0.7.2 with the working tree on

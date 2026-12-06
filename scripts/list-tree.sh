@@ -3,6 +3,8 @@
 # Row format: <window_id>\t<display text>\t<workspace root>\t<repo name, for filtering>
 # Workspace header rows carry the id of the workspace's first window.
 
+source "$(dirname "${BASH_SOURCE[0]}")/session.sh" "${1:-}"
+
 fmt=$'#{window_id}\t#{window_active}\t#{window_index}\t#{window_name}\t#{@workspace}'
 
 declare -A members first
@@ -16,7 +18,7 @@ while IFS=$'\t' read -r id active idx name root; do
     workspaces+=("$root")
   fi
   members+=(["$root"]="${members[$root]}$id"$'\t'"$active"$'\t'"$idx"$'\t'"$name"$'\n')
-done < <(tmux list-windows -F "$fmt")
+done < <(tmux list-windows "${session_target[@]}" -F "$fmt")
 
 dim=$'\e[2m'; bold=$'\e[1m'; reset=$'\e[0m'
 green=$'\e[32m'; yellow=$'\e[33m'; magenta=$'\e[35m'

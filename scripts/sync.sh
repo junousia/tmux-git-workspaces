@@ -13,23 +13,31 @@
 #
 # Optional $1: session whose windows to scan (needed when run from a status #() job).
 # $2: --refresh recomputes every window; --layout also recomputes tab positions.
-# The filter is global, which assumes a single session.
 
-sess=(); [[ -n $1 ]] && sess=(-t "$1")
+
+dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$dir/session.sh" "${1:-}"
+sess=("${session_target[@]}")
 # The status job can run on every redraw, including each tab switch. Recheck
 # unchanged directories only occasionally; normal path changes are immediate.
-last_refresh=$(tmux show-option -gqv @workspace-last-refresh)
+last_refresh=$(tmux show-option -qv "${sess[@]}" @workspace-last-refresh)
 if [[ $2 == --refresh || -z $last_refresh || $(( EPOCHSECONDS - last_refresh )) -ge 30 ]]; then
   refresh=1
-  tmux set-option -gq @workspace-last-refresh "$EPOCHSECONDS"
+  tmux set-option -q "${sess[@]}" @workspace-last-refresh "$EPOCHSECONDS"
 fi
 
 US=$'\x1f'   # empty fields must survive read, so not a whitespace separator
-fmt="#{window_id}${US}#{window_active}${US}#{pane_current_path}${US}#{@workspace}${US}#{@workspace-path}${US}#{@worktree}${US}#{@workspace-label}"
+group=$(tmux show-option -qv "${sess[@]}" @workspaces-group)
+selected=()
+if [[ -n $group ]]; then mapfile -t selected <<< "$group"; fi
+group_windows=
+remember=()
+fmt="#{window_id}${US}#{window_active}${US}#{pane_current_path}${US}#{@workspace}${US}#{@workspace-path}${US}#{@worktree}${US}#{@workspace-label}${US}#{@workspace-anchor}"
 ids=(); roots=(); worktrees=(); labels=(); cached=()
 current=; tag_changed=0
 
-while IFS=$US read -r id active path ws cached_path wt label; do
+while IFS=$US read -r id active path ws cached_path wt label anchor; do
+  path=${anchor:-$path}
   [[ -d $path ]] || path=$HOME
   if [[ -z $refresh && $path == "$cached_path" && -n $ws && -n $wt ]]; then
     root=$ws top=$wt
@@ -40,11 +48,24 @@ while IFS=$US read -r id active path ws cached_path wt label; do
       # --git-common-dir is relative to the directory we asked from
       [[ $common == /* ]] || common=$(cd "$path" && cd "$common" && pwd -P)
       if [[ ${common##*/} == .git ]]; then root=${common%/.git}; else root=$common; fi
+    else
+      parent=$path
+      while [[ $parent != / ]]; do
+        if [[ -f $parent/.tmux-workspace ]]; then
+          root=$parent top=$parent
+          break
+        fi
+        parent=${parent%/*}; parent=${parent:-/}
+      done
     fi
+    if [[ $top != "$wt" && $top != "(no repo)" ]]; then remember+=("$top"); fi
     tag_changed=1
   fi
   ids+=("$id"); roots+=("$root"); worktrees+=("$top"); labels+=("$label"); cached+=("$path")
   [[ $active == 1 ]] && current=$root
+  for selected_root in "${selected[@]}"; do
+    if [[ $root == "$selected_root" ]]; then group_windows+="|$id|"; break; fi
+  done
 done < <(tmux list-windows "${sess[@]}" -F "$fmt")
 
 # Labels: the folder name, qualified with its parent when two workspaces collide.
@@ -60,6 +81,11 @@ label_of() {
   local r=$1 b parent
   [[ $r == "(no repo)" ]] && { echo "(no repo)"; return; }
   b=$(name_of "$r")
+  if [[ -f $r/.tmux-workspace ]]; then
+    local custom
+    IFS= read -r custom < "$r/.tmux-workspace" || true
+    if [[ -n $custom ]]; then printf '%s\n' "$custom"; return; fi
+  fi
   if (( ${bases[$b]} > 1 )); then parent=${r%/*}; echo "${parent##*/}/$b"; else echo "$b"; fi
 }
 
@@ -76,7 +102,12 @@ for i in "${!ids[@]}"; do
 done
 (( ${#cmd[@]} )) && { tmux "${cmd[@]}"; tag_changed=1; }
 
-[[ -n $current && $(tmux show-option -gqv @workspace-active) != "$current" ]] && tmux set-option -gq @workspace-active "$current"
+[[ -n $current && $(tmux show-option -qv "${sess[@]}" @workspace-active) != "$current" ]] && tmux set-option -q "${sess[@]}" @workspace-active "$current"
 
-[[ $tag_changed == 1 || $2 == --layout ]] && exec "$(dirname "${BASH_SOURCE[0]}")/layout.sh" "$1"
+if [[ $(tmux show-option -qv "${sess[@]}" @workspaces-group-windows) != "$group_windows" ]]; then
+  tmux set-option -q "${sess[@]}" @workspaces-group-windows "$group_windows"
+  tag_changed=1
+fi
+if (( ${#remember[@]} )); then "$dir/picker.py" --remember "${remember[@]}" & fi
+[[ $tag_changed == 1 || $2 == --layout ]] && exec "$dir/layout.sh" "$session"
 exit 0
