@@ -13,7 +13,7 @@ A workspace is a git **repository**, not a checkout: the main checkout and all o
 
 - The workspace is named after the repo folder (`api`); when two repos would look the same, the parent folder is added (`acme/api`, `other/api`).
 - The status bar shows the windows of the whole repo, all worktrees together. `set -g @workspaces-scope 'worktree'` filters per worktree instead.
-- The picker shows one row per repo (`⌥ 3` marks that it has 3 worktrees with windows). `tab` lists the windows grouped by worktree, each with its branch.
+- The picker shows one row per repo, with its current, open, or recent state, window count, and branch. Tab shows checkouts, windows, and splits.
 - Each window is tagged with `@workspace` (repo root), `@worktree` (its checkout) and `@workspace-label` (display name). Themes can use them; with tmux-axolotl 0.9.0+ the workspace pill shows the repo and the branch pill the branch of the checkout you are in.
 - Submodules have their own git directory and stay separate workspaces.
 
@@ -93,6 +93,11 @@ set -g @workspaces-filter 'off'     # start with the filter disabled
 ```
 
 ## Colours
+
+The picker has the same rounded layout and `Search ›` prompt as tmux-agent-panes.
+The preview shows checkouts, windows, and recent commits under separate headings.
+It moves below the list when the popup is narrow. Ctrl-/ toggles it, and
+`NO_COLOR=1` makes the picker monochrome.
 
 The picker uses the terminal's own ANSI colours, so they follow your terminal theme. If [tmux-axolotl](https://github.com/junousia/tmux-axolotl) is installed, they inherit its colour scheme instead (`@axolotl-scheme`), matching the status bar. Truecolor, 256-colour and basic terminals each get the best colours they support.
 
