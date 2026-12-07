@@ -78,6 +78,11 @@ To step through the windows visible in the status bar, set
 `@workspaces-next-local-key` and `@workspaces-prev-local-key`. Use a key name
 for a prefix binding or `root:` before it for a direct binding.
 
+When the tmux-agent-panes v0.4.0 or newer bridge is running, the picker includes agent and waiting
+counts for the selected checkout. Its preview names the agents that belong to
+that checkout. Use `Ctrl-O` to open the live Agents picker scoped to that
+checkout. Counts in Workspaces refresh each time you open it.
+
 ## Options
 
 ```tmux
