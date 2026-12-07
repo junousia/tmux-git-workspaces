@@ -15,7 +15,7 @@ bindk() {
 # (default prefix + Tab). Unset a key with an empty value.
 picker_key=$(tmux show-option -gqv @workspaces-key); [[ -z $picker_key ]] && picker_key=w
 [[ $picker_key == off ]] || bindk "$picker_key" run-shell -b \
-  "tmux display-popup -c #{q:client_name} -e WORKSPACES_SESSION=#{q:session_id} -E -w 85% -h 70% -b rounded -T ' Workspaces ' '$dir/scripts/picker.sh'"
+  "tmux display-popup -c #{q:client_name} -e WORKSPACES_SESSION=#{q:session_id} -e WORKSPACES_CLIENT=#{q:client_name} -e WORKSPACES_CLIENT_PID=#{client_pid} -e WORKSPACES_SOURCE=#{q:pane_id} -E -w 85% -h 70% -b rounded -T ' Workspaces ' '$dir/scripts/picker.sh'"
 last_key=$(tmux show-option -gqv @workspaces-last-key); [[ -z $last_key ]] && last_key=Tab
 [[ $last_key == off ]] || bindk "$last_key" run-shell "'$dir/scripts/last.sh' #{q:session_id}"
 # Optional: step through windows in workspace-tree order (no prefix), e.g.
