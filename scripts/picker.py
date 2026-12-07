@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 import shlex
-import shutil
 import subprocess as sp
 import sys
 import tempfile
@@ -90,6 +89,19 @@ def clean(text):
     return "".join(char if char.isprintable() else " " for char in text)
 
 
+def color_enabled():
+    return not os.environ.get("NO_COLOR") and os.environ.get("TERM", "dumb") != "dumb"
+
+
+def styled(text, sgr):
+    text = clean(text)
+    return f"\x1b[{sgr}m{text}\x1b[0m" if color_enabled() and text else text
+
+
+ROW_COLORS = {"current": "1;36", "open": "32", "recent": "2",
+              "checkout": "35", "window": "94", "pane": "36"}
+
+
 @dataclass
 class Row:
     root: str
@@ -98,6 +110,7 @@ class Row:
     window: str = ""
     pane: str = ""
     keywords: str = ""
+    kind: str = ""
 
 
 @dataclass
@@ -178,31 +191,37 @@ class Picker:
             best = max(workspace.windows, key=lambda w: (w[1], w[3]), default=None)
             cwd = best[5] if best else workspace.directories[0]
             pinned = any(path in self.pins for path in workspace.directories)
-            markers = ("● " if best and best[1] else "") + ("★ " if pinned else "")
-            markers += "✓ " if root in self.group else ""
-            suffix = f"({len(workspace.windows)})" if best else "(closed)"
-            if branch(cwd) and root != NO_REPO:
-                suffix += "  " + branch(cwd)
-            self.root_rows.append(self.add(Row(root, f"{markers}{label}  {suffix}", cwd,
+            kind = "current" if best and best[1] else "open" if best else "recent"
+            markers = ("★ " if pinned else "") + ("✓ " if root in self.group else "")
+            count = len(workspace.windows)
+            summary = [f"{count} window{'s' if count != 1 else ''}"]
+            if root != NO_REPO:
+                if len(workspace.directories) > 1:
+                    summary.append(f"{len(workspace.directories)} checkouts")
+                if branch(cwd):
+                    summary.append(branch(cwd))
+                summary.append(short(root))
+            self.root_rows.append(self.add(Row(root, markers + label, cwd,
                                                best[0] if best else "",
-                                               keywords=short(root) if root != NO_REPO else "")))
+                                               keywords=" · ".join(summary), kind=kind)))
             for worktree in workspace.directories:
                 worktree_branch = branch(worktree) if root != NO_REPO else ""
-                tree_name = f"{worktree_branch} · {short(worktree)}" if worktree_branch else short(worktree)
+                tree_name = worktree_branch or Path(worktree).name or "/"
                 if root != NO_REPO:
                     star = "★ " if worktree in self.pins else ""
-                    self.detail(Row(root, f"{label} › {star}{tree_name}", worktree))
+                    self.detail(Row(root, f"{label} › {star}{tree_name}", worktree,
+                                    keywords=short(worktree), kind="checkout"))
                 for wid, _, index, _, name, directory, anchor in workspace.windows:
                     if directory != worktree:
                         continue
                     mark = " ⚓" if anchor else ""
                     self.detail(Row(root, f"{label} › {name} [{index}]{mark}", worktree, wid,
-                                    keywords=f"{worktree_branch}  {short(worktree)}"))
+                                    keywords=f"{worktree_branch}  {short(worktree)}", kind="window"))
                     if len(panes[wid]) > 1:
                         for pane, number, command, title, path in panes[wid]:
                             self.detail(Row(root, f"{label} › {name} › {command} [{number}]",
                                             worktree, wid, pane,
-                                            f"{title}  {worktree_branch}  {short(path)}"))
+                                            f"{title}  {worktree_branch}  {short(path)}", kind="pane"))
 
     def add(self, row):
         self.rows.append(row)
@@ -212,7 +231,12 @@ class Picker:
         self.details[row.root].append(self.add(row))
 
     def render(self, ids):
-        return "".join(f"{i}\t{clean(self.rows[i].label)}\t\x1b[2m{clean(self.rows[i].keywords)}\x1b[0m\n" for i in ids)
+        lines = []
+        for i in ids:
+            row = self.rows[i]
+            kind = styled(row.kind.ljust(8), ROW_COLORS[row.kind])
+            lines.append(f"{i}\t{kind}  {clean(row.label)}  {styled(row.keywords, '2')}\n")
+        return "".join(lines)
 
     def select(self, row, fresh=False):
         if row.root != NO_REPO:
@@ -241,8 +265,7 @@ class Picker:
     def run(self):
         tree = self.option("@workspaces-view") == "tree"
         query, selection, parent = "", None, None
-        width = int(os.environ.get("WORKSPACES_WIDTH") or shutil.get_terminal_size().columns)
-        preview = "right,45%,border-left,wrap" if width >= 120 else "down,45%,border-top,wrap,hidden"
+        preview_window = "right,45%,border-left,wrap,<44(down,45%,border-top,wrap)"
         root = None
         with tempfile.TemporaryDirectory(prefix="tmux-workspaces-") as directory:
             tmp = Path(directory)
@@ -264,17 +287,23 @@ class Picker:
                 (tmp / "base").write_text(self.render(base))
                 (tmp / "all").write_text(self.render(candidates))
                 reload_rows = f"if [ -n {{q}} ]; then cat {shlex.quote(str(tmp / 'all'))}; else cat {shlex.quote(str(tmp / 'base'))}; fi"
+                if root:
+                    header = f"{clean(self.workspaces[root].label)} · Enter open · Shift-Tab back"
+                else:
+                    header = "Enter open · Tab details · Shift-Tab back"
+                header += "\nCtrl-N new · Ctrl-P pin · Ctrl-G group · Ctrl-/ preview"
                 command = ["fzf", "--ansi", "--no-sort", "--layout=reverse", "--no-border",
-                           "--delimiter=\t", "--with-nth=2,3", "--print-query", "--pointer=▌",
+                           "--delimiter=\t", "--with-nth=2", "--print-query", "--pointer=▌",
                            "--expect=enter,tab,shift-tab,ctrl-n,ctrl-p,ctrl-g",
                            "--bind", f"change:reload-sync({reload_rows})", "--bind", "ctrl-/:toggle-preview",
-                           "--prompt", f"{self.workspaces[root].label if root else 'Workspaces'} > ",
-                           "--header", ("Enter open · Tab details · Shift-Tab back\n"
-                                        "Ctrl-N new · Ctrl-P pin · Ctrl-G group · Ctrl-/ preview"),
+                           "--prompt", "Search › ",
+                           "--header", header,
                            "--preview", shlex.join([str(DIR / "picker.py"), "--preview", str(preview_data)]) + " {1}",
-                           "--preview-window", preview, "--query", query]
+                           "--preview-window", preview_window, "--query", query]
                 colors = os.environ.get("WORKSPACES_COLORS")
-                if colors:
+                if not color_enabled():
+                    command.append("--color=bw")
+                elif colors:
                     command.extend(["--color", colors])
                 env = {**os.environ, "SHELL": "/bin/sh",
                        "FZF_DEFAULT_OPTS": "", "FZF_DEFAULT_OPTS_FILE": ""}
@@ -308,19 +337,26 @@ def preview(path, index):
     rows, workspaces = json.loads(Path(path).read_text())
     cwd, root = rows[int(index)]
     workspace = workspaces[root]
-    print(short(cwd))
+    print(styled(short(cwd), "1;36"))
     if root != NO_REPO:
+        print("\n" + styled("Checkouts", "1"))
         for tree in workspace["directories"]:
             changes = git(tree, "status", "--porcelain")
             label = "clean" if changes == "" else f"{len(changes.splitlines())} changed" if changes else ""
-            print(f"{'▸' if tree == cwd else ' '} {branch(tree):<16} {label:<12} {short(tree)}")
+            marker = "▸" if tree == cwd else " "
+            print(f"{marker} {styled(branch(tree) or 'checkout', '36')}  "
+                  f"{styled(label, '32' if label == 'clean' else '33')}  {styled(short(tree), '2')}")
+    if workspace["windows"]:
+        print("\n" + styled("Windows", "1"))
+        for number, name, command in workspace["windows"]:
+            print(f"  {styled(number, '36')}  {clean(name)}  {styled(command, '2')}")
+    if root != NO_REPO:
         recent = git(cwd, "log", "-3", "--format=%h %s (%cr)")
         if recent:
-            print("\n" + recent)
-    if workspace["windows"]:
-        print("\nWindows")
-        for number, name, command in workspace["windows"]:
-            print(f"  {number}  {name}  {command}")
+            print("\n" + styled("Recent commits", "1"))
+            for entry in recent.splitlines():
+                commit, _, subject = entry.partition(" ")
+                print(f"  {styled(commit, '33')}  {clean(subject)}")
 
 
 def main(args):
