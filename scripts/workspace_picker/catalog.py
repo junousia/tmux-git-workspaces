@@ -86,7 +86,8 @@ class WorkspaceCatalog:
         fmt = SEP.join("#{" + key + "}" for key in
                        ("window_id", "pane_id", "pane_index", "pane_current_command",
                         "pane_title", "pane_current_path"))
-        for line in tmux("list-panes", "-s", "-t", self.session, "-F", fmt).split("\n"):
+        for line in tmux("list-panes", "-s", "-t", self.session, "-F", fmt,
+                         "-f", "#{!=:#{@agent-panes-toast},1}").splitlines():
             wid, pane, index, command, title, cwd = line.split(SEP)
             panes[wid].append((pane, index, command, title, cwd))
         roots = list(self.workspaces.values())
