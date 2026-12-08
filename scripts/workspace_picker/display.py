@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 
-from .agents import agent_summary, checkout_agents
+from .agents import AGENT_ROW, agent_summary, checkout_agents, preview_agent
 from .checkouts import NO_REPO, branch, git, short
 
 
@@ -22,26 +22,41 @@ def styled(text, sgr):
 
 ROW_COLORS = {"current": "1;36", "open": "32", "recent": "2",
               "checkout": "35", "window": "94", "pane": "36"}
+AGENT_COLORS = {"blocked": "1;33", "working": "36", "done": "32", "error": "1;31"}
 
 
-def render_rows(rows, feed, ids):
+def agent_state(agent):
+    status = agent.get("state") or ("blocked" if agent["blocked"] else "live")
+    return styled(("waiting" if status == "blocked" else status).ljust(8), AGENT_COLORS.get(status, "2"))
+
+
+def render_rows(rows, feed, ids, agent_rows=False):
     agents_by_checkout = checkout_agents(feed)
     lines = []
+    listed = set()
     for i in ids:
         row = rows[i]
         kind = styled(row.kind.ljust(8), ROW_COLORS[row.kind])
         details = row.keywords
-        agents = agents_by_checkout.get(os.path.realpath(row.cwd), [])
+        checkout = os.path.realpath(row.cwd)
+        agents = agents_by_checkout.get(checkout, [])
         if row.kind in ("checkout", "current", "open", "recent") and agents:
             details = agent_summary(agents) + " · " + details
         lines.append(f"{i}\t{kind}  {clean(row.label)}  {styled(details, '2')}\n")
+        if (agent_rows and feed.get("view_actions") and checkout not in listed
+                and (row.kind == "checkout" or (row.kind == "window" and row.root == NO_REPO))):
+            listed.add(checkout)
+            for agent in sorted(agents, key=lambda item: not item["blocked"]):
+                attachment = "" if agent["attached"] else " · detached"
+                lines.append(f"{AGENT_ROW}{agent['address']}\t{agent_state(agent)}  "
+                             f"{clean(row.label)} › {clean(agent['name'])}{styled(attachment, '2')}\n")
     return "".join(lines)
 
 
-AGENT_COLORS = {"blocked": "1;33", "working": "36", "done": "32", "error": "1;31"}
-
-
 def preview(path, index, feed_path=None):
+    if index.startswith(AGENT_ROW):
+        return preview_agent(os.environ["WORKSPACES_AGENT_LAUNCHER"], os.environ["WORKSPACES_CLIENT"],
+                             index[len(AGENT_ROW):])
     rows, workspaces = json.loads(Path(path).read_text())
     cwd, root = rows[int(index)]
     workspace = workspaces[root]
@@ -52,9 +67,7 @@ def preview(path, index, feed_path=None):
         print("\n" + styled("Agents", "1"))
         if agents:
             for agent in agents:
-                status = agent.get("state") or ("blocked" if agent["blocked"] else "live")
-                state = styled("waiting" if status == "blocked" else status, AGENT_COLORS.get(status, "2"))
-                print(f"  {state}  {clean(agent['name'])}")
+                print(f"  {agent_state(agent)}  {clean(agent['name'])}")
         else:
             print("  " + styled({"live": "0 agents", "reconnecting": "Core reconnecting",
                                  "unavailable": "Agent bridge unavailable"}[feed["state"]], "2"))

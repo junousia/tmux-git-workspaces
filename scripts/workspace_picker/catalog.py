@@ -154,6 +154,10 @@ class WorkspaceCatalog:
         best = max(windows, key=lambda window: (window[1], window[3]), default=None)
         return best[0] if best else ""
 
+    def row_in_checkout(self, directory):
+        return next((row for row in self.rows if row.kind in ("checkout", "window")
+                     and str(Path(row.cwd).resolve()) == directory), None)
+
     def select(self, row, fresh=False):
         if row.root != NO_REPO:
             remember([row.cwd])
