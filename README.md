@@ -7,7 +7,7 @@ Group your tmux windows by git repository.
 
 Windows outside Git or a named workspace are grouped under `(no repo)`.
 
-![Workspaces picker showing two repositories, an agent waiting count, and a Git preview for the selected checkout](docs/screenshots/workspaces.png)
+![Standalone Workspaces picker with the api, docs, and tools repositories and a Git preview for api](docs/screenshots/workspace-picker.png)
 
 ## Worktrees
 
@@ -56,6 +56,11 @@ Add a window name, branch, or pane command to your search to find a specific
 destination. The preview shows the branches and changed-file
 counts of available worktrees and the highlighted checkout's recent commits.
 
+![Expanded api workspace with a checkout row, editor and tests windows, and two shell panes](docs/screenshots/workspace-details.png)
+
+In the expanded view, Enter on a checkout opens a shell there. Enter on a
+window or split jumps straight to it.
+
 | In the picker | Action |
 | --- | --- |
 | `Tab` / `Shift-Tab` | Show the workspace's checkouts, windows, and splits. Return to the previous query and selected row. |
@@ -69,6 +74,17 @@ and other repos by recency. The last 50 known checkouts and all pins persist in
 `${XDG_STATE_HOME:-$HOME/.local/state}/tmux-workspaces/checkouts.json`. To name a
 non-Git workspace, put a `.tmux-workspace` file in its root. The first line
 becomes the label. An empty marker uses the directory name.
+
+## Status bar filtering
+
+The status bar shows the windows in the current repository. With no
+workspace group active, `prefix + F` switches between all windows and the
+current workspace's windows.
+
+![The same tmux status bar showing all four windows above and only the api editor and tests windows below](docs/screenshots/workspace-status-filter.png)
+
+The top row shows all windows in one session. The bottom row is filtered
+to the `api` workspace.
 
 ## Stepping through windows
 
@@ -90,6 +106,8 @@ for a prefix binding or `root:` before it for a direct binding.
 With [Agent Panes](https://github.com/junousia/tmux-agent-panes) installed and
 its bridge running, `prefix + w` shows agent counts for the selected checkout.
 The preview shows which agents are working or waiting.
+
+![Workspaces overview with a waiting agent count and agent states in the checkout preview](docs/screenshots/workspaces.png)
 
 | Action | Key |
 | --- | --- |
