@@ -80,6 +80,10 @@ for a prefix binding or `root:` before it for a direct binding.
 
 With the tmux-agent-panes bridge running, Workspaces shows agent and waiting
 counts for the selected checkout and lists agent states in the preview.
+`Tab` also shows selectable agents alongside the checkout's windows with
+Agent Panes v0.6.0 or newer. Enter focuses the agent in the current session
+when possible and reattaches detached agents. Use `prefix Alt-b` to return
+to the pane you came from.
 `Ctrl-O` opens the scoped Agents picker to resume an agent. With Agent Panes
 v0.5.0 or newer, `Ctrl-L` launches Codex in a split in that checkout, or in a
 new window if the checkout has no matching window in this session. With fzf

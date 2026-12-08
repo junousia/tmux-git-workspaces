@@ -28,15 +28,15 @@ def write_atomic(path, text):
     pending.replace(path)
 
 
-def write_scope(scope, rows, base, candidates, feed):
-    write_atomic(scope / "base", render_rows(rows, feed, base))
-    write_atomic(scope / "all", render_rows(rows, feed, candidates))
+def write_scope(scope, rows, base, candidates, feed, agent_rows):
+    write_atomic(scope / "base", render_rows(rows, feed, base, agent_rows))
+    write_atomic(scope / "all", render_rows(rows, feed, candidates, agent_rows))
     write_atomic(scope / "feed.json", json.dumps(feed))
 
 
 def follow(scope):
     scope = Path(scope)
-    launcher, records, base, candidates = json.loads((scope / "inputs.json").read_text())
+    launcher, records, base, candidates, agent_rows = json.loads((scope / "inputs.json").read_text())
     rows = [Row(**record) for record in records]
     previous = json.loads((scope / "feed.json").read_text())
     cursor = previous.get("cursor")
@@ -45,9 +45,9 @@ def follow(scope):
             time.sleep(1)
         feed = agent_feed(launcher, cursor)
         cursor = feed.get("cursor")
-        if (feed["state"], feed["agents"]) != (previous["state"], previous["agents"]):
+        if any(feed.get(key) != previous.get(key) for key in ("state", "agents", "view_actions")):
             try:
-                write_scope(scope, rows, base, candidates, feed)
+                write_scope(scope, rows, base, candidates, feed, agent_rows)
             except FileNotFoundError:
                 return  # The picker closed during the long poll.
             print(RELOAD)

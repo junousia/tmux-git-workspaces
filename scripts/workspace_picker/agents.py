@@ -8,6 +8,9 @@ import subprocess as sp
 from .checkouts import checkout
 
 
+AGENT_ROW = "agent:"
+
+
 def agent_feed(launcher, cursor=None):
     if not launcher:
         return {"state": "disabled", "agents": []}
@@ -41,8 +44,7 @@ def checkout_agents(feed):
     return agents
 
 
-def launch_agent(launcher, client, cwd, window, program):
-    args = [launcher, "workspace-launch", *client[:2], window, str(Path(cwd).resolve()), *program]
+def bridge_action(args, client):
     try:
         sp.run(args, check=True, text=True, capture_output=True, timeout=26)
     except sp.CalledProcessError as error:
@@ -52,6 +54,18 @@ def launch_agent(launcher, client, cwd, window, program):
     else:
         return
     sp.run(["tmux", "display-message", "-c", client[0], "-d", "8000", "-l", message], check=True)
+
+
+def launch_agent(launcher, client, cwd, window, program):
+    bridge_action([launcher, "workspace-launch", *client[:2], window, str(Path(cwd).resolve()), *program], client)
+
+
+def focus_agent(launcher, client, address):
+    bridge_action([launcher, "workspace-focus", *client, address], client)
+
+
+def preview_agent(launcher, client, address):
+    sp.run([launcher, "preview-agent", address, client], check=True)
 
 
 def agent_summary(agents):
