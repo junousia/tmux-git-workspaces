@@ -1,4 +1,5 @@
 """Run fzf and dispatch picker actions."""
+from dataclasses import asdict
 import json
 import os
 from pathlib import Path
@@ -7,15 +8,60 @@ import subprocess as sp
 import tempfile
 
 from . import SCRIPTS
-from .agents import invoking_client, open_agents
+from .agents import invoking_client, launch_agent, open_agents
 from .checkouts import NO_REPO, remember
 from .display import clean, color_enabled, render_rows
+from .live import RELOAD, supports_live_updates, write_scope
+
+
+def pick(catalog, directory, preview, base, candidates, root, query, feed, live, client, program):
+    preview_window = "right,45%,border-left,wrap,<44(down,45%,border-top,wrap)"
+    header = (f"{clean(catalog.workspaces[root].label)} · Enter open · Shift-Tab back" if root else
+              "Enter open · Tab details · Shift-Tab back")
+    header += "\nCtrl-N new · Ctrl-P pin · Ctrl-G group · Ctrl-/ preview"
+    keys = "enter,tab,shift-tab,ctrl-n,ctrl-p,ctrl-g"
+    if catalog.agent_launcher and all(client):
+        keys += ",ctrl-o"
+        header += "\nCtrl-O agents in this checkout"
+        if feed.get("version") == 1 and program:
+            keys += ",ctrl-l"
+            header += f" · Ctrl-L launch {clean(program[0])}"
+    with tempfile.TemporaryDirectory(dir=directory) as path:
+        scope = Path(path)
+        write_scope(scope, catalog.rows, base, candidates, feed)
+        env = {**os.environ, "SHELL": "/bin/sh", "FZF_DEFAULT_OPTS": "", "FZF_DEFAULT_OPTS_FILE": "",
+               "WORKSPACES_SCOPE": path}
+        command = ["fzf", "--ansi", "--no-sort", "--layout=reverse", "--no-border",
+                   "--delimiter=\t", "--with-nth=2", "--print-query", "--pointer=▌",
+                   f"--expect={keys}", "--bind", f"change:{RELOAD}", "--bind", "ctrl-/:toggle-preview",
+                   "--prompt", "Search › ", "--header", header,
+                   "--preview", shlex.join([str(SCRIPTS / "picker.py"), "--preview", str(preview)])
+                   + ' {1} "$WORKSPACES_SCOPE/feed.json"',
+                   "--preview-window", preview_window, "--query", query]
+        if live:
+            (scope / "inputs.json").write_text(json.dumps([
+                catalog.agent_launcher, [asdict(row) for row in catalog.rows], base, candidates
+            ]))
+            follow = shlex.join([str(SCRIPTS / "picker.py"), "--follow-agents"])
+            command.extend(["--track", "--id-nth=1", "--bind",
+                            f'load:refresh-preview+bg-transform:{follow} "$WORKSPACES_SCOPE"'])
+        colors = os.environ.get("WORKSPACES_COLORS")
+        if not color_enabled():
+            command.append("--color=bw")
+        elif colors:
+            command.extend(["--color", colors])
+        result = sp.run(command, input=render_rows(catalog.rows, feed, candidates if query else base),
+                        stdout=sp.PIPE, text=True, env=env)
+        return result, json.loads((scope / "feed.json").read_text())
 
 
 def run_picker(catalog):
     tree = catalog.option("@workspaces-view") == "tree"
+    program = shlex.split(catalog.option("@workspaces-agent-program") or "codex")
+    client = invoking_client()
+    feed = catalog.feed
+    live = supports_live_updates(feed)
     query, selection, parent = "", None, None
-    preview_window = "right,45%,border-left,wrap,<44(down,45%,border-top,wrap)"
     root = None
     with tempfile.TemporaryDirectory(prefix="tmux-workspaces-") as directory:
         tmp = Path(directory)
@@ -34,36 +80,8 @@ def run_picker(catalog):
             if selection is not None:
                 base = sorted(base, key=lambda n: n != selection)
                 candidates = sorted(candidates, key=lambda n: n != selection)
-            (tmp / "base").write_text(render_rows(catalog.rows, catalog.agents, base))
-            (tmp / "all").write_text(render_rows(catalog.rows, catalog.agents, candidates))
-            reload_rows = f"if [ -n {{q}} ]; then cat {shlex.quote(str(tmp / 'all'))}; else cat {shlex.quote(str(tmp / 'base'))}; fi"
-            if root:
-                header = f"{clean(catalog.workspaces[root].label)} · Enter open · Shift-Tab back"
-            else:
-                header = "Enter open · Tab details · Shift-Tab back"
-            header += "\nCtrl-N new · Ctrl-P pin · Ctrl-G group · Ctrl-/ preview"
-            client = invoking_client()
-            keys = "enter,tab,shift-tab,ctrl-n,ctrl-p,ctrl-g"
-            if catalog.agent_launcher and all(client):
-                keys += ",ctrl-o"
-                header += "\nCtrl-O agents in this checkout"
-            command = ["fzf", "--ansi", "--no-sort", "--layout=reverse", "--no-border",
-                       "--delimiter=\t", "--with-nth=2", "--print-query", "--pointer=▌",
-                       f"--expect={keys}",
-                       "--bind", f"change:reload-sync({reload_rows})", "--bind", "ctrl-/:toggle-preview",
-                       "--prompt", "Search › ",
-                       "--header", header,
-                       "--preview", shlex.join([str(SCRIPTS / "picker.py"), "--preview", str(preview_data)]) + " {1}",
-                       "--preview-window", preview_window, "--query", query]
-            colors = os.environ.get("WORKSPACES_COLORS")
-            if not color_enabled():
-                command.append("--color=bw")
-            elif colors:
-                command.extend(["--color", colors])
-            env = {**os.environ, "SHELL": "/bin/sh",
-                   "FZF_DEFAULT_OPTS": "", "FZF_DEFAULT_OPTS_FILE": ""}
-            result = sp.run(command, input=render_rows(catalog.rows, catalog.agents, candidates if query else base),
-                            stdout=sp.PIPE, text=True, env=env)
+            result, feed = pick(catalog, tmp, preview_data, base, candidates, root, query,
+                                feed, live, client, program)
             lines = result.stdout.split("\n")
             if result.returncode or len(lines) < 3 or not lines[2]:
                 return
@@ -85,6 +103,9 @@ def run_picker(catalog):
                 return
             elif key == "ctrl-o":
                 open_agents(catalog.agent_launcher, client, row.cwd)
+                return
+            elif key == "ctrl-l":
+                launch_agent(catalog.agent_launcher, client, row.cwd, catalog.checkout_window(row), program)
                 return
             elif key in ("enter", "ctrl-n"):
                 catalog.select(row, fresh=key == "ctrl-n")

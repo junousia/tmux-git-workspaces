@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess as sp
 
 from . import SCRIPTS
-from .agents import agent_summary, checkout_agents
+from .agents import agent_feed
 from .checkouts import NO_REPO, branch, checkout, history, remember, short
 
 
@@ -44,7 +44,7 @@ class WorkspaceCatalog:
         self.details = defaultdict(list)
         self.previews = {}
         self.agent_launcher = self.option("@agent-panes-launcher")
-        self.agents = checkout_agents(self.agent_launcher)
+        self.feed = agent_feed(self.agent_launcher)
         self.group = set(self.option("@workspaces-group").splitlines())
         self.collect()
 
@@ -102,7 +102,6 @@ class WorkspaceCatalog:
             label = workspace.label
             self.previews[root] = {
                 "directories": workspace.directories,
-                "agents": {directory: self.agents.get(directory, []) for directory in workspace.directories},
                 "windows": [(index, name, panes[wid][0][2] if panes[wid] else "")
                             for wid, _, index, _, name, _, _ in workspace.windows],
             }
@@ -119,8 +118,6 @@ class WorkspaceCatalog:
                 if branch(cwd):
                     summary.append(branch(cwd))
                 summary.append(short(root))
-            if self.agents.get(cwd):
-                summary.insert(0, agent_summary(self.agents[cwd]))
             self.root_rows.append(self.add(Row(root, markers + label, cwd,
                                                best[0] if best else "",
                                                keywords=" · ".join(summary), kind=kind)))
@@ -149,6 +146,13 @@ class WorkspaceCatalog:
 
     def detail(self, row):
         self.details[row.root].append(self.add(row))
+
+    def checkout_window(self, row):
+        if row.window:
+            return row.window
+        windows = [window for window in self.workspaces[row.root].windows if window[5] == row.cwd]
+        best = max(windows, key=lambda window: (window[1], window[3]), default=None)
+        return best[0] if best else ""
 
     def select(self, row, fresh=False):
         if row.root != NO_REPO:
