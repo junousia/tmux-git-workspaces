@@ -78,10 +78,19 @@ To step through the windows visible in the status bar, set
 `@workspaces-next-local-key` and `@workspaces-prev-local-key`. Use a key name
 for a prefix binding or `root:` before it for a direct binding.
 
-When the tmux-agent-panes v0.4.0 or newer bridge is running, the picker includes agent and waiting
-counts for the selected checkout. Its preview names the agents that belong to
-that checkout. Use `Ctrl-O` to open the live Agents picker scoped to that
-checkout. Counts in Workspaces refresh each time you open it.
+With the tmux-agent-panes bridge running, Workspaces shows agent and waiting
+counts for the selected checkout and lists agent states in the preview.
+`Ctrl-O` opens the scoped Agents picker to resume an agent. With Agent Panes
+v0.5.0 or newer, `Ctrl-L` launches Codex in a split in that checkout, or in a
+new window if the checkout has no matching window in this session. With fzf
+0.73 or newer, agent counts and states refresh while
+Workspaces is open. Older integrations refresh on open.
+
+To launch a different agent with `Ctrl-L`, set its command and arguments.
+
+```tmux
+set -g @workspaces-agent-program 'kiro --agent reviewer'
+```
 
 ## Options
 

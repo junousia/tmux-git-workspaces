@@ -9,6 +9,7 @@ from workspace_picker.catalog import WorkspaceCatalog, tmux
 from workspace_picker.checkouts import remember
 from workspace_picker.display import preview
 from workspace_picker.interactive import run_picker
+from workspace_picker.live import follow
 
 
 def main(args):
@@ -16,6 +17,8 @@ def main(args):
         remember(args[1:])
     elif args and args[0] == "--preview":
         preview(*args[1:])
+    elif args and args[0] == "--follow-agents":
+        follow(args[1])
     else:
         session = os.environ.get("WORKSPACES_SESSION") or tmux("display-message", "-p", "#{session_id}")
         sp.run([SCRIPTS / "sync.sh", session], check=True)

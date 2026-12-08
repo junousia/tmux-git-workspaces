@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 
-from .agents import agent_summary
+from .agents import agent_summary, checkout_agents
 from .checkouts import NO_REPO, branch, git, short
 
 
@@ -24,30 +24,40 @@ ROW_COLORS = {"current": "1;36", "open": "32", "recent": "2",
               "checkout": "35", "window": "94", "pane": "36"}
 
 
-def render_rows(rows, agents_by_checkout, ids):
+def render_rows(rows, feed, ids):
+    agents_by_checkout = checkout_agents(feed)
     lines = []
     for i in ids:
         row = rows[i]
         kind = styled(row.kind.ljust(8), ROW_COLORS[row.kind])
         details = row.keywords
-        agents = agents_by_checkout.get(row.cwd, [])
-        if row.kind == "checkout" and agents:
+        agents = agents_by_checkout.get(os.path.realpath(row.cwd), [])
+        if row.kind in ("checkout", "current", "open", "recent") and agents:
             details = agent_summary(agents) + " · " + details
         lines.append(f"{i}\t{kind}  {clean(row.label)}  {styled(details, '2')}\n")
     return "".join(lines)
 
 
-def preview(path, index):
+AGENT_COLORS = {"blocked": "1;33", "working": "36", "done": "32", "error": "1;31"}
+
+
+def preview(path, index, feed_path=None):
     rows, workspaces = json.loads(Path(path).read_text())
     cwd, root = rows[int(index)]
     workspace = workspaces[root]
     print(styled(short(cwd), "1;36"))
-    agents = workspace["agents"].get(cwd, [])
-    if agents:
+    feed = json.loads(Path(feed_path).read_text()) if feed_path else {"state": "disabled", "agents": []}
+    agents = checkout_agents(feed).get(os.path.realpath(cwd), [])
+    if agents or feed["state"] in ("live", "reconnecting", "unavailable"):
         print("\n" + styled("Agents", "1"))
-        for agent in agents:
-            state = styled("waiting", "1;33") if agent["blocked"] else styled("live", "32")
-            print(f"  {state}  {clean(agent['name'])}")
+        if agents:
+            for agent in agents:
+                status = agent.get("state") or ("blocked" if agent["blocked"] else "live")
+                state = styled("waiting" if status == "blocked" else status, AGENT_COLORS.get(status, "2"))
+                print(f"  {state}  {clean(agent['name'])}")
+        else:
+            print("  " + styled({"live": "0 agents", "reconnecting": "Core reconnecting",
+                                 "unavailable": "Agent bridge unavailable"}[feed["state"]], "2"))
     if root != NO_REPO:
         print("\n" + styled("Checkouts", "1"))
         for tree in workspace["directories"]:
