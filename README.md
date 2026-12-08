@@ -7,6 +7,8 @@ Group your tmux windows by git repository.
 
 Windows outside Git or a named workspace are grouped under `(no repo)`.
 
+![Workspaces picker showing two repositories, an agent waiting count, and a Git preview for the selected checkout](docs/screenshots/workspaces.png)
+
 ## Worktrees
 
 A workspace is a git **repository**, not a checkout: the main checkout and all of its `git worktree`s share one workspace, identified by the repository's common git directory. Bare-repository layouts (`repo.git` plus sibling worktree folders) work too.
@@ -37,6 +39,11 @@ Then press `prefix + I` to install.
 
 ## Usage
 
+Press `prefix + w` to open Workspaces. Type a repository name and press Enter
+to resume its last-used window. Press Tab for individual checkouts, windows,
+and splits. `prefix` means your configured tmux prefix, which defaults to
+Ctrl-B.
+
 | Key | Action |
 | --- | --- |
 | `prefix + w` | Open the workspace picker. Enter resumes the last-used window or opens a recently closed checkout. |
@@ -45,8 +52,8 @@ Then press `prefix + I` to install.
 | `prefix + Alt-w` | Anchor or unanchor the active window. An anchored window stays in its checkout while you move between splits. |
 | `prefix + F` | Exit a workspace group or toggle the status filter. |
 
-Type a repo name to resume it. Add a window name, branch, or pane command to
-find a specific destination. The preview shows the branches and changed-file
+Add a window name, branch, or pane command to your search to find a specific
+destination. The preview shows the branches and changed-file
 counts of available worktrees and the highlighted checkout's recent commits.
 
 | In the picker | Action |
@@ -78,23 +85,38 @@ To step through the windows visible in the status bar, set
 `@workspaces-next-local-key` and `@workspaces-prev-local-key`. Use a key name
 for a prefix binding or `root:` before it for a direct binding.
 
-With the tmux-agent-panes bridge running, Workspaces shows agent and waiting
-counts for the selected checkout and lists agent states in the preview.
-`Tab` also shows selectable agents alongside the checkout's windows with
-Agent Panes v0.6.0 or newer. Enter focuses the agent in the current session
-when possible and reattaches detached agents. Use `prefix Alt-b` to return
-to the pane you came from.
-`Ctrl-O` opens the scoped Agents picker to resume an agent. With Agent Panes
-v0.5.0 or newer, `Ctrl-L` launches Codex in a split in that checkout, or in a
-new window if the checkout has no matching window in this session. With fzf
-0.73 or newer, agent counts and states refresh while
-Workspaces is open. Older integrations refresh on open.
+## Agents in Workspaces
+
+With [Agent Panes](https://github.com/junousia/tmux-agent-panes) installed and
+its bridge running, `prefix + w` shows agent counts for the selected checkout.
+The preview shows which agents are working or waiting.
+
+| Action | Key |
+| --- | --- |
+| Launch Codex in the selected checkout | `Ctrl-L` |
+| Browse agents in just that checkout | `Ctrl-O` |
+| Preview and resume an agent directly | `Tab`, select the agent row, then `Enter` |
+| Return to the exact pane you jumped from | `prefix + Alt-b` |
+
+![Expanded Workspaces view with a detached agent selected and its terminal in the preview](docs/screenshots/workspace-agent.png)
+
+`Ctrl-L` launches in a split when the checkout has a window in this session,
+or in a new window otherwise. Enter on an agent row focuses an attachment in
+your session when possible and reattaches detached agents.
+
+Launching and live counts require Agent Panes v0.5.0 or newer. Direct
+agent rows require v0.6.0 or newer. With fzf 0.73 or newer, counts and
+agent states refresh while Workspaces is open. Earlier fzf versions show
+a snapshot each time you open it.
 
 To launch a different agent with `Ctrl-L`, set its command and arguments.
 
 ```tmux
 set -g @workspaces-agent-program 'kiro --agent reviewer'
 ```
+
+For missing agents, PATH problems, or a Core registry error, see the
+[Agent Panes troubleshooting guide](https://github.com/junousia/tmux-agent-panes/blob/main/docs/troubleshooting.md).
 
 ## Options
 
