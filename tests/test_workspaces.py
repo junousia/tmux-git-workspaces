@@ -135,6 +135,21 @@ class WorkspaceScriptsTest(unittest.TestCase):
         rows = [r.split("\t")[2] for r in self.script("list.sh").splitlines()]
         self.assertEqual(rows, [str(self.repo_a), str(self.repo_b), "(no repo)"])
 
+    def test_workspace_catalog_excludes_agent_overlays(self):
+        create = ("split-window", "-hdP", "-F", "#{pane_id}", "-t", self.a1, "/bin/sh")
+        ordinary = self.tmux(*create)
+        for marker in ("@agent-panes-monitor", "@agent-panes-toast"):
+            auxiliary = self.tmux(*create)
+            self.tmux("set-option", "-p", "-t", auxiliary, marker, "1")
+        result = subprocess.check_output(
+            ["python3", "-B", "-c",
+             "from workspace_picker.catalog import WorkspaceCatalog\n"
+             "print(*[row.pane for row in WorkspaceCatalog('test').rows if row.pane], sep='\\n')"],
+            cwd=ROOT / "scripts", env=self.env, text=True, timeout=15)
+        panes = result.split()
+        self.assertIn(ordinary, panes)
+        self.assertEqual(len(panes), 2)
+
     def test_previous_workspace_key_toggles_between_two_workspaces(self):
         self.script("../tmux-git-workspaces.tmux")
         for window in (self.a1, self.b, self.a2):
