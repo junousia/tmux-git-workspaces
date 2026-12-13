@@ -30,6 +30,14 @@ def agent_state(agent):
     return styled(("waiting" if status == "blocked" else status).ljust(8), AGENT_COLORS.get(status, "2"))
 
 
+def review_badge(feed, checkout):
+    review = feed.get("forge", {}).get(checkout)
+    if not review:
+        return ""
+    style = {"failed": "1;31", "running": "36", "passed": "32"}.get(review["state"], "33")
+    return styled(review["label"], "33" if review["stale"] else style)
+
+
 def render_rows(rows, feed, ids, agent_rows=False):
     agents_by_checkout = checkout_agents(feed)
     lines = []
@@ -42,7 +50,12 @@ def render_rows(rows, feed, ids, agent_rows=False):
         agents = agents_by_checkout.get(checkout, [])
         if row.kind in ("checkout", "current", "open", "recent") and agents:
             details = agent_summary(agents) + " · " + details
-        lines.append(f"{i}\t{kind}  {clean(row.label)}  {styled(details, '2')}\n")
+        review = review_badge(feed, checkout) if row.kind in ("checkout", "current", "open", "recent") else ""
+        if review:
+            details = review + " · " + styled(details, "2")
+        else:
+            details = styled(details, "2")
+        lines.append(f"{i}\t{kind}  {clean(row.label)}  {details}\n")
         if (agent_rows and feed.get("view_actions") and checkout not in listed
                 and (row.kind == "checkout" or (row.kind == "window" and row.root == NO_REPO))):
             listed.add(checkout)
@@ -63,6 +76,9 @@ def preview(path, index, feed_path=None):
     print(styled(short(cwd), "1;36"))
     feed = json.loads(Path(feed_path).read_text()) if feed_path else {"state": "disabled", "agents": []}
     agents = checkout_agents(feed).get(os.path.realpath(cwd), [])
+    review = review_badge(feed, os.path.realpath(cwd))
+    if review:
+        print(review)
     if agents or feed["state"] in ("live", "reconnecting", "unavailable"):
         print("\n" + styled("Agents", "1"))
         if agents:

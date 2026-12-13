@@ -122,6 +122,14 @@ The preview shows which agents are working or waiting.
 or in a new window otherwise. Enter on an agent row focuses an attachment in
 your session when possible and reattaches detached agents.
 
+With Agent Panes v0.15.0 or later, run `hr forge --watch` inside a checkout
+to see GitHub or GitLab CI status in its row and preview. Run
+`hr forge --watches` to list active watches and `hr forge --unwatch` to
+stop watching the current checkout. Agent Panes handles provider requests.
+Workspaces reads cached results and still works without the plugin.
+
+![Watched checkouts with passing, failing and running pipelines](docs/screenshots/workspace-ci.png)
+
 Launching and live counts require Agent Panes v0.5.0 or newer. Direct
 agent rows require v0.6.0 or newer. With fzf 0.73 or newer, counts and
 agent states refresh while Workspaces is open. Earlier fzf versions show
