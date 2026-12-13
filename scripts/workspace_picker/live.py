@@ -45,7 +45,7 @@ def follow(scope):
             time.sleep(1)
         feed = agent_feed(launcher, cursor)
         cursor = feed.get("cursor")
-        if any(feed.get(key) != previous.get(key) for key in ("state", "agents", "view_actions")):
+        if any(feed.get(key) != previous.get(key) for key in ("state", "agents", "view_actions", "forge")):
             try:
                 write_scope(scope, rows, base, candidates, feed, agent_rows)
             except FileNotFoundError:
