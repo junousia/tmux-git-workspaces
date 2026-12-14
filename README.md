@@ -64,6 +64,7 @@ window or split jumps straight to it.
 | In the picker | Action |
 | --- | --- |
 | `Tab` / `Shift-Tab` | Show the workspace's checkouts, windows, and splits. Return to the previous query and selected row. |
+| `Ctrl-t` | Browse all accessible Git worktrees of the selected repository. |
 | `Ctrl-n` | Open a fresh shell in the selected checkout. |
 | `Ctrl-p` | Pin or unpin the selected checkout. |
 | `Ctrl-g` | Add or remove the highlighted repo from the status bar group. The first use starts the group with your current and selected repos. |
@@ -74,6 +75,36 @@ and other repos by recency. The last 50 known checkouts and all pins persist in
 `${XDG_STATE_HOME:-$HOME/.local/state}/tmux-workspaces/checkouts.json`. To name a
 non-Git workspace, put a `.tmux-workspace` file in its root. The first line
 becomes the label. An empty marker uses the directory name.
+
+### Browse linked worktrees
+
+In **prefix + w**, highlight a Git checkout and press **Ctrl-T**. The browser
+uses Git's worktree list, including checkouts without a tmux window. Type
+to search, then press **Enter** to resume a window or open a shell there.
+**Ctrl-R** refreshes the list and agent snapshot. **Ctrl-/** toggles the
+preview.
+
+![Three worktrees and two test agents sharing a checkout in an isolated tmux session](docs/screenshots/worktree-browser.png)
+
+The preview shows staged, unstaged, untracked and conflicted entries.
+The first status column describes the index and the second the working
+tree. A file can count in both. Untracked directories are grouped. The
+main picker shows six entries and the browser shows up to 100. **↑** and
+**↓** count commits ahead of and behind the locally known upstream.
+The picker never fetches. Run `git fetch` separately to update remote refs.
+
+Press **Ctrl-N** inside the worktree browser to preview a new sibling
+directory at the highlighted commit. **Ctrl-Y** creates and opens the
+detached worktree. **Esc** cancels. Local edits stay in the original
+directory. Use `git switch -c my-branch` to keep new commits on a branch.
+Check `git worktree list` and remove an unused clean checkout with
+`git worktree remove PATH` from another checkout.
+
+With Agent Panes installed, a shared-files warning means multiple live
+agents have the same checkout. It cannot tell which agent changed a file.
+You can also open this browser from native Agents with **Ctrl-W** in
+[tmux-agent-panes v0.21.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.21.0)
+or newer. Workspaces alone supports all Git actions.
 
 ## Status bar filtering
 

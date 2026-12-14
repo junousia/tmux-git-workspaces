@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # TPM entry point. Load after the theme plugin so its window formats get wrapped.
 dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+tmux set-option -gq @workspaces-picker "$dir/scripts/picker.sh"
 
 opt() { local v; v=$(tmux show-option -gqv "$1"); echo "${v:-$2}"; }
 

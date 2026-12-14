@@ -4,7 +4,8 @@ import os
 from pathlib import Path
 
 from .agents import AGENT_ROW, agent_summary, checkout_agents, preview_agent
-from .checkouts import NO_REPO, branch, git, short
+from .checkouts import NO_REPO, git, short
+from .git_state import status
 
 
 def clean(text):
@@ -90,11 +91,16 @@ def preview(path, index, feed_path=None):
     if root != NO_REPO:
         print("\n" + styled("Checkouts", "1"))
         for tree in workspace["directories"]:
-            changes = git(tree, "status", "--porcelain")
-            label = "clean" if changes == "" else f"{len(changes.splitlines())} changed" if changes else ""
+            state = status(tree)
             marker = "▸" if tree == cwd else " "
-            print(f"{marker} {styled(branch(tree) or 'checkout', '36')}  "
+            if not state:
+                print(marker + " " + styled(short(tree), "2"))
+                continue
+            label = state.summary()
+            print(f"{marker} {styled(state.branch, '36')}  "
                   f"{styled(label, '32' if label == 'clean' else '33')}  {styled(short(tree), '2')}")
+            if tree == cwd:
+                show_changes(state, 6)
     if workspace["windows"]:
         print("\n" + styled("Windows", "1"))
         for number, name, command in workspace["windows"]:
@@ -106,3 +112,12 @@ def preview(path, index, feed_path=None):
             for entry in recent.splitlines():
                 commit, _, subject = entry.partition(" ")
                 print(f"  {styled(commit, '33')}  {clean(subject)}")
+
+def show_changes(state, limit):
+    tracking = (state.upstream + " " + state.divergence) if state.upstream else "No upstream"
+    print("  " + styled(tracking, "2"))
+    for xy, path in state.files[:limit]:
+        tone = "1;31" if "U" in xy or xy in ("AA", "DD") else "33" if xy[1] != "." else "32"
+        print(f"  {styled(xy, tone)}  {clean(path)}")
+    if len(state.files) > limit:
+        print(styled(f"  … {len(state.files)-limit} more", "2"))

@@ -12,6 +12,7 @@ from .agents import AGENT_ROW, focus_agent, invoking_client, launch_agent, open_
 from .checkouts import NO_REPO, remember
 from .display import clean, color_enabled, render_rows
 from .live import RELOAD, supports_live_updates, write_scope
+from .trees import browse
 
 
 def pick(catalog, directory, preview, base, candidates, root, query, feed, live, client, program):
@@ -20,8 +21,8 @@ def pick(catalog, directory, preview, base, candidates, root, query, feed, live,
     preview_window = f"right,45%,border-left,{wrap},<44(down,45%,border-top,{wrap})"
     header = (f"{clean(catalog.workspaces[root].label)} · Enter open · Shift-Tab back" if root else
               "Enter open · Tab details · Shift-Tab back")
-    header += "\nCtrl-N new · Ctrl-P pin · Ctrl-G group · Ctrl-/ preview"
-    keys = "enter,tab,shift-tab,ctrl-n,ctrl-p,ctrl-g"
+    header += "\nCtrl-N new · Ctrl-T worktrees · Ctrl-P pin · Ctrl-G group · Ctrl-/ preview"
+    keys = "enter,tab,shift-tab,ctrl-n,ctrl-p,ctrl-g,ctrl-t"
     if agent_rows:
         keys += ",ctrl-o"
         header += "\nCtrl-O agents in this checkout"
@@ -110,6 +111,9 @@ def run_picker(catalog):
             elif key == "shift-tab" and parent:
                 query, selection = parent
                 parent, root = None, None
+            elif key == "ctrl-t":
+                if row.root != NO_REPO and browse(catalog, row.cwd):
+                    return
             elif key == "ctrl-p":
                 if row.root != NO_REPO:
                     remember([row.cwd], pin=True)
