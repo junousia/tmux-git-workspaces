@@ -12,3 +12,13 @@
   servers for UI tests and screenshots.
 - Document integration requirements in the README and put release changes
   through a GitHub pull request.
+
+## Worktree browser
+
+Workspaces owns Git status, inventory, creation and session navigation.
+The TPM entry point advertises `@workspaces-picker`. Preserve the argument
+vector `picker.sh --worktrees CHECKOUT` and the existing WORKSPACES_SESSION
+and client environment when changing the Agent Panes handoff. Keep status
+reads local and on demand. A checkout match can show shared use, never file
+authorship. Creation must preview the exact commit and destination and
+recheck both on confirmation.
